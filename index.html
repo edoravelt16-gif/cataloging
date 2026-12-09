@@ -13,6 +13,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- jsPDF & AutoTable CDN untuk unduh PDF langsung tanpa konflik file -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <!-- Lucide Icons CDN -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
@@ -1376,6 +1379,264 @@
         day: 'numeric', month: 'long', year: 'numeric'
       });
 
+      // Timestamp unik agar nama file PDF tidak pernah bentrok jika file lama masih terbuka di Adobe Acrobat
+      const now = new Date();
+      const uniqueSuffix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+      const modePrefix = mode === 'combined' ? 'Combined' : mode === 'validation' ? 'Validation' : 'InfoCompleted';
+      const safeFileName = `Report_Cataloging_${modePrefix}_${startDay}-${endDay}_${mShort}_${selectedYear}_${uniqueSuffix}.pdf`;
+
+      if (window.jspdf && window.jspdf.jsPDF) {
+        try {
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+          const pageWidth = doc.internal.pageSize.getWidth();
+          const margin = 14;
+
+          const drawHeaderDoc = () => {
+            doc.setFillColor(37, 99, 235);
+            doc.roundedRect(margin, 10, 10, 8, 1.5, 1.5, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(10);
+            doc.text('DS', margin + 2.3, 15.3);
+
+            doc.setTextColor(30, 58, 138);
+            doc.setFontSize(11);
+            doc.text('REPORT CATALOGING', margin + 13, 14);
+            doc.setTextColor(107, 114, 128);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(7.5);
+            doc.text('Official Performance & Record Verification Document', margin + 13, 17.5);
+
+            doc.setTextColor(75, 85, 99);
+            doc.setFontSize(8);
+            doc.text(`Periode: ${periodStr}`, pageWidth - margin, 14, { align: 'right' });
+            doc.text(`Tanggal Cetak: ${generatedAt}`, pageWidth - margin, 17.5, { align: 'right' });
+
+            doc.setDrawColor(37, 99, 235);
+            doc.setLineWidth(0.7);
+            doc.line(margin, 21, pageWidth - margin, 21);
+
+            doc.setFillColor(248, 250, 252);
+            doc.rect(margin, 24, pageWidth - margin * 2, 13, 'F');
+            doc.setFillColor(37, 99, 235);
+            doc.rect(margin, 24, 1.5, 13, 'F');
+
+            doc.setTextColor(30, 58, 138);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(10);
+            doc.text('REPORT DAILY VALIDATION DAN INFORMATION COMPLETE CATALOGING', margin + 4, 29.5);
+            doc.setTextColor(75, 85, 99);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+            doc.text('Laporan rekonsiliasi capaian harian dan rincian data baris item cataloging logistik', margin + 4, 34);
+          };
+
+          const drawKpiCards = (yPos, avgAch, totalPlan, totalAct, accentRgb) => {
+            const gap = 4;
+            const cardW = (pageWidth - margin * 2 - gap * 2) / 3;
+            const cards = [
+              { label: 'RATA-RATA PENCAPAIAN', val: `${avgAch}%`, color: accentRgb },
+              { label: 'TOTAL PLAN TARGET', val: `${totalPlan} Item`, color: [17, 24, 39] },
+              { label: 'TOTAL ACTUAL SELESAI', val: `${totalAct} Item`, color: [17, 24, 39] }
+            ];
+            cards.forEach((c, idx) => {
+              const x = margin + idx * (cardW + gap);
+              doc.setFillColor(249, 250, 251);
+              doc.setDrawColor(229, 231, 235);
+              doc.setLineWidth(0.3);
+              doc.roundedRect(x, yPos, cardW, 14, 1.5, 1.5, 'FD');
+
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(6.8);
+              doc.setTextColor(107, 114, 128);
+              doc.text(c.label, x + 3, yPos + 5);
+
+              doc.setFontSize(11);
+              doc.setTextColor(c.color[0], c.color[1], c.color[2]);
+              doc.text(c.val, x + 3, yPos + 11.2);
+            });
+            return yPos + 18;
+          };
+
+          const renderValPdfSection = (startY) => {
+            let y = startY;
+            doc.setFillColor(37, 99, 235);
+            doc.roundedRect(margin, y, 18, 5, 1, 1, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(7);
+            doc.text('LAPORAN 1', margin + 2.2, y + 3.5);
+
+            doc.setTextColor(17, 24, 39);
+            doc.setFontSize(9.5);
+            doc.text('KPI VALIDATION PERFORMANCE', margin + 20, y + 3.8);
+            y += 8;
+
+            y = drawKpiCards(y, avgValAch, totalValPlan, totalValAct, [37, 99, 235]);
+
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8.2);
+            doc.setTextColor(55, 65, 81);
+            doc.text('A. Ringkasan Resume Harian Target vs Actual (KPI Validation)', margin, y);
+            y += 2;
+
+            doc.autoTable({
+              startY: y,
+              margin: { left: margin, right: margin },
+              head: [['No', 'Review Date', 'Plan Target', 'Actual Selesai', 'Achievement (%)']],
+              body: filteredRes.length === 0
+                ? [['-', 'Tidak ada data resume pada periode ini', '-', '-', '-']]
+                : filteredRes.map((d, i) => [i + 1, d.rawDate, `${d.valPlan} Item`, `${d.valActual} Item`, `${d.valAchievement}%`]),
+              theme: 'grid',
+              styles: { fontSize: 7.5, cellPadding: 1.8, textColor: [55, 65, 81], lineColor: [229, 231, 235] },
+              headStyles: { fillColor: [243, 244, 246], textColor: [55, 65, 81], fontStyle: 'bold' },
+              columnStyles: {
+                0: { halign: 'center', cellWidth: 10 },
+                2: { halign: 'right' },
+                3: { halign: 'right', fontStyle: 'bold' },
+                4: { halign: 'right', fontStyle: 'bold' }
+              }
+            });
+
+            y = doc.lastAutoTable.finalY + 6;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8.2);
+            doc.setTextColor(55, 65, 81);
+            doc.text(`B. Detail Item Record KPI Validation (${valDetails.length} Items)`, margin, y);
+            y += 2;
+
+            doc.autoTable({
+              startY: y,
+              margin: { left: margin, right: margin },
+              head: [['No', 'Review Date', 'Material', 'Material Desc', 'Keterangan', 'CCP HASIL', 'Corective Action']],
+              body: valDetails.length === 0
+                ? [['-', 'Tidak ada record item pada rentang tanggal ini', '-', '-', '-', '-', '-']]
+                : valDetails.map((r, i) => [
+                    i + 1,
+                    r.date || '-',
+                    r.material || '-',
+                    r.materialDesc || r.materialNumber || '-',
+                    r.keterangan || '-',
+                    r.ccp || '-',
+                    r.action || '-'
+                  ]),
+              theme: 'grid',
+              styles: { fontSize: 7, cellPadding: 1.6, textColor: [55, 65, 81], lineColor: [229, 231, 235] },
+              headStyles: { fillColor: [243, 244, 246], textColor: [55, 65, 81], fontStyle: 'bold' },
+              columnStyles: {
+                0: { halign: 'center', cellWidth: 9 },
+                1: { cellWidth: 21 },
+                2: { fontStyle: 'bold', cellWidth: 22 },
+                5: { halign: 'center', fontStyle: 'bold', cellWidth: 18 }
+              }
+            });
+          };
+
+          const renderInfoPdfSection = (startY) => {
+            let y = startY;
+            doc.setFillColor(5, 150, 105);
+            doc.roundedRect(margin, y, 18, 5, 1, 1, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(7);
+            doc.text('LAPORAN 2', margin + 2.2, y + 3.5);
+
+            doc.setTextColor(17, 24, 39);
+            doc.setFontSize(9.5);
+            doc.text('KPI INFORMATION COMPLETED PERFORMANCE', margin + 20, y + 3.8);
+            y += 8;
+
+            y = drawKpiCards(y, avgInfoAch, totalInfoPlan, totalInfoAct, [5, 150, 105]);
+
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8.2);
+            doc.setTextColor(55, 65, 81);
+            doc.text('A. Ringkasan Resume Harian Target vs Actual (KPI Information Completed)', margin, y);
+            y += 2;
+
+            doc.autoTable({
+              startY: y,
+              margin: { left: margin, right: margin },
+              head: [['No', 'Review Date', 'Plan Target', 'Actual Selesai', 'Achievement (%)']],
+              body: filteredRes.length === 0
+                ? [['-', 'Tidak ada data resume pada periode ini', '-', '-', '-']]
+                : filteredRes.map((d, i) => [i + 1, d.rawDate, `${d.infoPlan} Item`, `${d.infoActual} Item`, `${d.infoAchievement}%`]),
+              theme: 'grid',
+              styles: { fontSize: 7.5, cellPadding: 1.8, textColor: [55, 65, 81], lineColor: [229, 231, 235] },
+              headStyles: { fillColor: [243, 244, 246], textColor: [55, 65, 81], fontStyle: 'bold' },
+              columnStyles: {
+                0: { halign: 'center', cellWidth: 10 },
+                2: { halign: 'right' },
+                3: { halign: 'right', fontStyle: 'bold' },
+                4: { halign: 'right', fontStyle: 'bold' }
+              }
+            });
+
+            y = doc.lastAutoTable.finalY + 6;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8.2);
+            doc.setTextColor(55, 65, 81);
+            doc.text(`B. Detail Item Record KPI Information Completed (${infoDetails.length} Items)`, margin, y);
+            y += 2;
+
+            doc.autoTable({
+              startY: y,
+              margin: { left: margin, right: margin },
+              head: [['No', 'Review Date', 'Material', 'Material Desc', 'Component', 'Brand', 'Model', 'Corective Action']],
+              body: infoDetails.length === 0
+                ? [['-', 'Tidak ada record item pada rentang tanggal ini', '-', '-', '-', '-', '-', '-']]
+                : infoDetails.map((r, i) => [
+                    i + 1,
+                    r.date || '-',
+                    r.material || '-',
+                    r.materialDesc || r.materialNumber || '-',
+                    r.component || '-',
+                    r.brand || '-',
+                    r.model || '-',
+                    r.action || '-'
+                  ]),
+              theme: 'grid',
+              styles: { fontSize: 6.8, cellPadding: 1.5, textColor: [55, 65, 81], lineColor: [229, 231, 235] },
+              headStyles: { fillColor: [243, 244, 246], textColor: [55, 65, 81], fontStyle: 'bold' },
+              columnStyles: {
+                0: { halign: 'center', cellWidth: 8 },
+                1: { cellWidth: 19 },
+                2: { fontStyle: 'bold', cellWidth: 20 }
+              }
+            });
+          };
+
+          drawHeaderDoc();
+          if (mode === 'combined') {
+            renderValPdfSection(41);
+            doc.addPage();
+            renderInfoPdfSection(14);
+          } else if (mode === 'validation') {
+            renderValPdfSection(41);
+          } else {
+            renderInfoPdfSection(41);
+          }
+
+          // Gunakan Blob URL dengan nama file unik (ber-timestamp) agar tidak bentrok dengan file yang sedang dibuka di Adobe Acrobat
+          const pdfBlob = doc.output('blob');
+          const blobUrl = URL.createObjectURL(pdfBlob);
+          const downloadLink = document.createElement('a');
+          downloadLink.href = blobUrl;
+          downloadLink.download = safeFileName;
+          document.body.appendChild(downloadLink);
+          downloadLink.click();
+          document.body.removeChild(downloadLink);
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+
+          showToast(`PDF berhasil diunduh: ${safeFileName}`, 'success');
+          return;
+        } catch (pdfErr) {
+          console.warn('Fallback ke mode cetak karena kendala jsPDF:', pdfErr);
+        }
+      }
+
+      // Fallback jendela cetak dengan judul dokumen unik
       const valSectionHtml = `
         <div class="section-title">
           <span class="section-badge badge-blue">LAPORAN 1</span>
@@ -1552,7 +1813,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <title>REPORT CATALOGING - ${periodStr}</title>
+  <title>${safeFileName.replace('.pdf', '')}</title>
   <style>
     @page { size: A4 portrait; margin: 12mm 14mm; }
     * { box-sizing: border-box; }
